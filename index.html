@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1622">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vistorias">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="firebase-config.js"></script>
+<title>Painel de Vistorias</title>
+<meta name="claude:search" content="Painel de vistoria de quartos de hotel para a equipe de governança, otimizado para celular. Cada cabine aparece numa grade colorida: verde aprovado, amarelo ressalva e vermelho reprovado. Cada vistoriadora entra com seu nome e PIN pessoal, cadastrados pela gerência. Ao tocar num quarto a vistoriadora registra a vistoria, validade do frigobar, reposição de bebidas, avarias e foto, compartilhado com toda a equipe, e o histórico pode ser exportado em planilha.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: prático, calmo, de recepção de hotel; leitura rápida no celular durante a ronda.
+   IDEA: o quadro de chaves da recepção — cada cabine é uma plaqueta colorida.
+   PICTURE: a própria grade de cabines no topo, ocupando a tela.
+   COLOUR and TYPE: azul-noite e dourado da marca; verde/amarelo/vermelho só para status. Manrope.
+   LAYOUT: barra do hotel, legenda com contagem e filtros, grade; ficha do quarto em folha inferior. */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef1f4,#0c1219);--card:light-dark(#fff,#16202b);--ink:light-dark(#0f1b28,#e8edf2);--mut:light-dark(#5b6876,#9aa7b4);
+--line:light-dark(#dbe1e7,#26323f);--navy:#0b1622;--gold:#c9a24a;
+--ok:#2e9a47;--okd:light-dark(#e3f4e7,#16301e);--am:#e8b416;--amd:light-dark(#fff6d6,#3a3010);--rd:#d23b3b;--mt:#2563eb;--rdd:light-dark(#fde5e5,#3b1717);--field:light-dark(#f4f6f8,#0f1821)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--navy);color:#fff;padding:calc(14px + env(safe-area-inset-top)) max(4vw,14px) 14px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+.logo{display:flex;align-items:center;gap:10px;flex:1}
+.logo b{font-size:20px;font-weight:800;letter-spacing:.2px}.logo small{display:block;color:var(--gold);font-size:13px;font-weight:700}
+.mono{width:36px;height:36px;border:2px solid var(--gold);border-radius:6px;display:grid;place-items:center;color:var(--gold);font-weight:800;flex:none}
+.pill{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;padding:7px 12px;border-radius:999px;background:#1d2b39;white-space:nowrap}
+.pill i{width:10px;height:10px;border-radius:50%;background:#8796a5}.pill.on i{background:#3fd165;box-shadow:0 0 0 3px #3fd16533}.pill.off i{background:var(--rd)}
+main{max-width:1240px;margin:0 auto;padding:14px max(4vw,12px) 40px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chip{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:6px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:700 14px Manrope,sans-serif;cursor:pointer}
+.chip[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.chip i{width:12px;height:12px;border-radius:3px}.chip em{font-style:normal;font-size:16px;font-weight:800}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+@media(max-width:600px){.grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}}
+.cab{border:0;padding:0;border-radius:12px;overflow:hidden;background:var(--card);cursor:pointer;display:flex;flex-direction:column;box-shadow:0 1px 2px #0002;font-family:inherit;color:#fff;position:relative;transition:transform .12s}
+.cab:active{transform:scale(.96)}.cab:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.cab .top{padding:10px 2px 8px;display:flex;flex-direction:column;align-items:center;background:var(--ok)}
+.cab.ressalva .top{background:var(--am);color:#2b2100}.cab.manutencao .top{background:var(--mt)}.cab.manutencao .ft{background:light-dark(#e0e9fd,#14244a);color:light-dark(#1d4ed8,#a9c2fb)}.cab.reprovado .top{background:var(--rd)}
+.num{font-size:clamp(20px,5.6vw,28px);font-weight:800;line-height:1}.tp{font-size:12px;font-weight:700;opacity:.85;margin-top:4px}
+.ft{font-size:12px;font-weight:700;color:var(--mut);padding:5px 2px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cab.ressalva .ft{background:var(--amd);color:light-dark(#7a5c00,#f0cf6a)}.cab.reprovado .ft{background:var(--rdd);color:light-dark(#a32626,#f3a3a3)}
+.warn{position:absolute;top:4px;right:4px;width:18px;height:18px;border-radius:50%;background:#fff;color:var(--rd);font:800 12px/18px Manrope;text-align:center}
+.note{color:var(--mut);font-size:13px;margin:16px 2px 0}
+.ov{position:fixed;inset:0;background:#0009;z-index:10;display:none;align-items:flex-end;justify-content:center}
+.ov.open{display:flex}
+.sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:22px 22px 0 0;padding:20px 20px calc(24px + env(safe-area-inset-bottom));animation:up .22s ease-out}
+@media(min-width:700px){.ov{align-items:center}.sheet{border-radius:22px}}
+@keyframes up{from{transform:translateY(40px);opacity:.4}}
+@media(prefers-reduced-motion:reduce){.sheet{animation:none}.cab{transition:none}}
+.sh{display:flex;align-items:center;gap:10px;border-bottom:2px solid var(--line);padding-bottom:12px;margin-bottom:14px}
+.sh h2{margin:0;font-size:24px;flex:1;line-height:1.1}
+.x{width:44px;height:44px;border:0;border-radius:50%;background:var(--field);color:var(--ink);font-size:22px;cursor:pointer}
+.badge{font-size:13px;font-weight:800;padding:4px 10px;border-radius:999px;color:#fff;background:var(--ok)}.badge.ressalva{background:var(--am);color:#2b2100}.badge.reprovado{background:var(--rd)}
+.info{border:1px solid var(--line);border-radius:14px;padding:4px 14px;background:var(--field)}
+.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:15px}.row:last-child{border:0}
+.row b{flex:none}.row span{text-align:right;color:var(--mut);overflow-wrap:anywhere}
+.ph img{display:block;max-width:100%;max-height:300px;border-radius:10px;margin:8px 0}
+.btn{display:block;width:100%;min-height:52px;border:0;border-radius:14px;font:800 16px Manrope,sans-serif;cursor:pointer;margin-top:12px;color:#fff}
+.btn:disabled{opacity:.55}.b-ok{background:var(--ok)}.b-new{background:var(--gold);color:#1d1600}.b-save{background:light-dark(#0b1622,#2c4a69)}
+h3{font-size:16px;margin:22px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+label{display:block;font-weight:700;font-size:15px;margin:12px 0 6px}
+input,select,textarea{width:100%;font:16px Manrope,sans-serif;padding:11px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--field);color:var(--ink);min-height:46px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);border-color:transparent}
+textarea{min-height:84px;resize:vertical}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:10px}.two label{margin-top:0}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{margin:0;min-height:58px;border:2px solid var(--line);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:14px;cursor:pointer;padding:6px;line-height:1.2}
+.seg label small{font-weight:600;font-size:12px;color:var(--mut)}
+.seg input:checked+label.s-ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.seg input:checked+label.s-am{background:var(--am);border-color:var(--am);color:#2b2100}
+.seg input:checked+label.s-rd{background:var(--rd);border-color:var(--rd);color:#fff}
+.seg input:checked+label small{color:inherit}.seg input:focus-visible+label{outline:3px solid var(--gold)}
+.rep{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line)}
+.step{display:flex;align-items:center;gap:6px;flex:none}
+.step button{width:44px;height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--field);color:var(--ink);font:800 20px Manrope;cursor:pointer}
+.step input{width:56px;text-align:center;padding:8px 4px}
+.hist{list-style:none;margin:0;padding:0;font-size:14px}.hist li{padding:8px 0;border-bottom:1px dashed var(--line);display:flex;gap:8px;align-items:baseline}
+.hist i{width:10px;height:10px;border-radius:3px;flex:none;background:var(--ok)}.hist i.ressalva{background:var(--am)}.hist i.reprovado{background:var(--rd)}
+.err{color:var(--rd);font-weight:700;font-size:14px;min-height:1em;margin-top:8px}
+.empty{color:var(--mut);font-size:14px}
+body.locked main,body.locked .who{display:none}
+.team{margin-top:18px;padding:16px;border-radius:14px;background:var(--card);border:1px solid var(--line)}.team h3{margin-top:0}
+.tl{list-style:none;margin:0 0 6px;padding:0}.tl li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px dashed var(--line)}
+.tl b{flex:1 1 120px}.tl .pin{font-size:15px}.tl .la{flex:1 1 100%;font-size:13px;color:var(--mut);order:5}.tl button{min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--field);color:var(--ink);font:700 14px Manrope;cursor:pointer}
+.tl .pinrow{display:flex;gap:6px;flex:1 1 100%}.tl .pinrow input{flex:1}
+.tf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px;align-items:end}.tf .btn{grid-column:1/-1}
+@media(max-width:600px){.tf{grid-template-columns:minmax(0,1fr)}}
+input[readonly]{opacity:.8}
+.badge.manutencao{background:var(--mt)}.hist i.manutencao{background:var(--mt)}
+.b-mt{background:var(--mt)}.b-pool{background:#0891b2}
+.pool{border:2px solid #0891b2;background:light-dark(#ecfbff,#0b2630);border-radius:14px;padding:12px 14px;margin-bottom:10px;display:flex;flex-direction:column;gap:4px}.pool small{color:var(--mut);font-size:13px}.pool .btn{margin-top:6px}
+.mtbanner{border:2px solid var(--mt);background:light-dark(#eef3fe,#111d38);border-radius:14px;padding:12px 14px;margin-bottom:10px;display:flex;flex-direction:column;gap:4px}
+.mtbanner small{color:var(--mut);font-size:13px}.mtf{border-color:var(--mt);background:transparent}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.tile{border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card);display:flex;flex-direction:column;gap:2px}
+.tile small{font-size:13px;color:var(--mut);font-weight:700;line-height:1.25}.tile b{font-size:19px;line-height:1.2}
+.vrow{display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"d x" "p p";gap:8px;align-items:end;margin-bottom:12px;padding-bottom:12px;border-bottom:1px dashed var(--line)}
+.vrow>div:first-child{grid-area:d}.vrow>div:nth-child(2){grid-area:p}.vrow>.vx{grid-area:x}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}.vrow label{margin:0 0 4px;font-size:14px}
+.vx,.addv{min-height:46px;border-radius:10px;border:1.5px solid var(--line);background:var(--field);color:var(--ink);font:800 18px Manrope;cursor:pointer}
+.addv{width:100%;font-size:15px;border-style:dashed}
+.chk{display:flex!important;align-items:center;gap:10px;min-height:46px;margin:0!important}.chk input{width:24px;height:24px;min-height:0}
+.fog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}.fog:empty{display:none}
+.fi{position:relative}.fi img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
+.fi button{position:absolute;top:4px;right:4px;width:32px;height:32px;border-radius:50%;border:0;background:#000a;color:#fff;font:800 18px Manrope;cursor:pointer}
+.phg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.phg img{width:100%;border-radius:10px;display:block}
+.phb{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pbtn{margin:0!important;min-height:52px;display:flex!important;align-items:center;justify-content:center;text-align:center;border:2px solid var(--line);border-radius:12px;background:var(--field);cursor:pointer;font-size:15px;padding:6px}
+.fhid{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.fop{margin-top:10px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}.fop img{max-width:100%;max-height:240px;border-radius:10px}
+.fop button{min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--field);color:var(--ink);font:700 14px Manrope;cursor:pointer}
+.who{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#c9d3dd}
+.who button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #3a4b5c;background:transparent;color:#fff;font:700 13px Manrope;cursor:pointer}
+@media(max-width:600px){.who span{display:none}}
+#login{display:none;min-height:calc(100vh - 64px);align-items:flex-start;justify-content:center;padding:max(6vh,24px) 16px 40px}
+body.locked #login{display:flex}
+.lg{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:26px 22px;box-shadow:0 10px 30px #0002}
+.lg h1{font-size:28px;line-height:1.1;margin:0 0 6px}.lg p{margin:0 0 6px;color:var(--mut);font-size:15px}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:6px}
+.lg .hint{font-size:13px;margin-top:16px}
+.exp{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:18px;padding:14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.exp button{min-height:46px;padding:0 18px;border:0;border-radius:12px;background:light-dark(#0b1622,#2c4a69);color:#fff;font:800 15px Manrope,sans-serif;cursor:pointer}
+.libf{margin-top:12px;padding:12px;border-radius:14px;border:2px solid var(--ok);background:var(--okd)}.libf label:first-child{margin-top:0}
+.wa{border:0;cursor:pointer;display:inline-flex;align-items:center;min-height:46px;padding:0 18px;border-radius:12px;background:#1f8f4e;color:#fff;font:800 15px Manrope,sans-serif;text-decoration:none}
+.exp button:disabled{opacity:.55}.exp span{font-size:14px;color:var(--mut);flex:1 1 220px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><div class="mono">IH</div><div><b>Italo Hotel &amp; Motel</b><small>Painel das vistoriadoras</small></div></div>
+  <div class="who"><span id="who-n"></span><button type="button" id="sair">Sair</button></div>
+  <div class="pill" id="pill"><i></i><span>Conectando…</span></div>
+</header>
+<section id="login">
+  <form class="lg" id="lgf" novalidate>
+    <h1>Entrar no painel</h1>
+    <p id="lg-p">Escolha seu nome e digite seu PIN pessoal.</p>
+    <label for="lg-n">Quem é você?</label><select id="lg-n"><option value="">Carregando equipe…</option></select>
+    <label for="lg-k">Seu PIN</label><input id="lg-k" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••">
+    <p class="err" id="lg-e"></p>
+    <button class="btn b-save" id="lg-b" type="submit">Entrar</button>
+    <button class="btn b-new" id="lg-g" type="button">Entrar como gerência</button>
+    <p class="hint">Depois de 10 minutos sem uso, o painel volta para esta tela. Esqueceu o PIN? Peça à gerente uma nova senha.</p>
+  </form>
+  <form class="lg" id="ggf" hidden novalidate>
+    <h1>Acesso da gerência</h1>
+    <p>Login único da gerência: vê todos os logins e edita o painel.</p>
+    <label for="gg-u">Usuário</label><input id="gg-u" autocomplete="username" autocapitalize="none" placeholder="Usuário">
+    <label for="gg-k">Senha</label><input id="gg-k" type="password" autocomplete="current-password" placeholder="Senha">
+    <p class="err" id="gg-e"></p>
+    <button class="btn b-save" id="gg-b" type="submit">Entrar</button>
+    <button class="btn" id="gg-x" type="button" style="background:var(--field);color:var(--ink)">Voltar</button>
+  </form>
+</section>
+<main>
+  <div class="bar" id="bar">
+    <button class="chip" data-f="todos" aria-pressed="true">Todos <em id="c-all">54</em></button>
+    <button class="chip" data-f="ok" aria-pressed="false"><i style="background:var(--ok)"></i>Aprovado <em id="c-ok">54</em></button>
+    <button class="chip" data-f="ressalva" aria-pressed="false"><i style="background:var(--am)"></i>Ressalva <em id="c-am">0</em></button>
+    <button class="chip" data-f="reprovado" aria-pressed="false"><i style="background:var(--rd)"></i>Reprovado <em id="c-rd">0</em></button>
+    <button class="chip" data-f="manutencao" aria-pressed="false"><i style="background:var(--mt)"></i>Manutenção <em id="c-mt">0</em></button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <p class="note">Toque numa cabine para ver a última vistoria ou registrar uma nova. Verde: aprovado. Amarelo: ressalva, correção pontual. Vermelho: reprovado, refazer o quarto. Azul: em manutenção. O "!" branco indica algum produto do frigobar vencendo em até 7 dias. Tudo o que for salvo aparece para toda a equipe.</p>
+  <div class="exp"><button id="exp" type="button">Exportar histórico (planilha)</button><span id="exp-msg">Baixa todas as vistorias e liberações num arquivo .csv que abre no Excel ou Google Planilhas. No app do Claude no celular, abre o menu de compartilhar, e aí dá para escolher o WhatsApp.</span></div>
+  <div class="exp"><button id="pdf" class="wa" type="button">Relatório em PDF (com fotos)</button><span id="pdf-msg">Gera um PDF com os quartos ainda não liberados (ressalva e reprovado) e os liberados hoje, com data, vistoriadora, arrumadeira, frigobar, reposição, avarias, foto e quem corrigiu e liberou. No app do Claude abre o menu de compartilhar para enviar no grupo do WhatsApp; no navegador, baixe e anexe no grupo.</span></div>
+  <section class="team" id="team" hidden>
+    <h3>Equipe de vistoriadoras</h3>
+    <p class="empty">Só a gerência vê esta área: o PIN de cada vistoriadora, o último acesso e quantas vistorias ela fez. Aqui você cadastra, troca senhas e remove pessoas.</p>
+    <ul class="tl" id="tl"></ul>
+    <form id="tf" class="tf" novalidate>
+      <div><label for="tf-n">Nome</label><input id="tf-n" placeholder="Ex.: Maria"></div>
+      <div><label for="tf-k">PIN (4 a 8 números)</label><input id="tf-k" inputmode="numeric" placeholder="Ex.: 4821"></div>
+      <button class="btn b-save" type="submit">Adicionar vistoriadora</button>
+    </form>
+    <p class="err" id="tf-e"></p>
+    <button class="btn" id="allgreen" type="button" style="background:var(--ok)">Voltar todas as cabines para verde</button>
+  </section>
+</main>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="sh-t">
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<script>
+{
+// ---- Firebase (app próprio) ----
+const FB=window.FIREBASE_CONFIG||null;
+function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
+async function initFirebase(){
+  if(!FB||!FB.apiKey)throw new Error('config');
+  const V='10.14.1',B='https://www.gstatic.com/firebasejs/'+V+'/';
+  await loadScript(B+'firebase-app-compat.js');await Promise.all([loadScript(B+'firebase-auth-compat.js'),loadScript(B+'firebase-firestore-compat.js')]);
+  firebase.initializeApp(FB);
+  const fs=firebase.firestore();
+  try{fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+  return fs;
+}
+const fotoCache={};
+function blobToData(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)})}
+const fbAssets={async upload(blob){const d=await blobToData(blob);if(d.length>950000)throw new Error('grande');const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);await db.doc('fotos/'+id).set({d,ts:Date.now()});fotoCache[id]=d;return {url:'fs:'+id,id}}};
+async function fotoSrc(u){if(typeof u!=='string')return '';if(!u.startsWith('fs:'))return u;const id=u.slice(3);if(fotoCache[id])return fotoCache[id];try{const s=await db.doc('fotos/'+id).get();const d=s.exists&&s.data().d;if(typeof d==='string'&&d.startsWith('data:image/'))return fotoCache[id]=d}catch(e){}return ''}
+function fixImgs(root){(root.querySelectorAll?root.querySelectorAll('img[data-fs]'):[]).forEach(async im=>{const u=im.getAttribute('data-fs');im.removeAttribute('data-fs');const src=await fotoSrc(u);if(src)im.src=src})}
+new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1){if(n.matches&&n.matches('img[data-fs]'))fixImgs(n.parentNode);else fixImgs(n)}}))).observe(document.documentElement,{childList:true,subtree:true});
+const fbDownloads={async save({filename,data}){
+  const type=filename.endsWith('.pdf')?'application/pdf':'text/csv';
+  const blob=data instanceof Blob?new Blob([data],{type}):new Blob([data],{type});
+  const file=new File([blob],filename,{type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:filename});return {status:'saved'}}catch(e){if(e&&e.name==='AbortError'){const x=new Error('declined');x.code='declined';throw x}}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);return {status:'saved'}}};
+const ROOMS=[['01','STI'],['02','STI'],['03','STI'],['04','STV'],['05','STI'],['06','STI'],['07','APP'],['08','APP'],['09','APP'],['10','APP'],['11','APP'],['12','APC'],['13','APC'],['14','APC'],['15','APC'],['16','APC'],['115','SM'],['116','EXC'],['117','EXC'],['118','EXC'],['119','EXC'],['120','EXC'],['121','EXC'],['122','EXC'],['123','APP'],['124','APP'],['125','APP'],['126','APP'],['127','APP'],['128','APP'],['129','APP'],['130','APP'],['131','APP'],['132','APP'],['C','STE'],['D','STE'],['F','STE'],['G','STE'],['H','STE'],['I','STE'],['J','STE'],['K','STA'],['L','STA'],['M','STL'],['N','STL'],['O','STL'],['P','STL'],['Q','STL'],['A','STE'],['B','STE'],['E','STE'],['304','STR'],['Y1','CLT'],['Y2','CLT']];
+const TYPE=Object.fromEntries(ROOMS);
+const LBL={ok:'Aprovado',ressalva:'Ressalva',reprovado:'Reprovado',manutencao:'Manutenção'};
+const PISC=['01','02','03','04','05','06','304'];
+const PROD=[['agua_sg','Água Sem Gás'],['agua_cg','Água Com Gás'],['refri','Refrigerante Lata'],['cerveja','Cerveja Lata'],['energ','Energético']];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MAXF=6;let picked=[];let db=null,assets=null,data={},filter='todos',cur=null,mode=null,connected=false;
+const ls={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+const pad=n=>String(n).padStart(2,'0');
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function daysTo(ymd){if(!/^\d{4}-\d{2}-\d{2}$/.test(ymd||''))return null;const [y,m,d]=ymd.split('-').map(Number);const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(y,m-1,d)-t)/864e5)}
+function fmtYmd(ymd){if(!ymd)return '';const [y,m,d]=ymd.split('-');return d+'/'+m+'/'+y}
+function fmtTs(ts){if(!ts)return '';const d=new Date(ts);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+' às '+pad(d.getHours())+':'+pad(d.getMinutes())}
+function ago(ts){if(!ts)return '';let m=Math.max(0,Math.floor((Date.now()-ts)/6e4));if(m<60)return m+'m';const h=Math.floor(m/60);if(h<24)return h+'h'+(m%60?m%60+'m':'');const d=Math.floor(h/24);return d+'d'+(h%24?h%24+'h':'')}
+const rawOf=id=>(data[id]&&data[id].status)||'ok';
+const emManut=id=>!!(data[id]&&data[id].manut&&data[id].manut.ativo);
+const stOf=id=>emManut(id)?'manutencao':rawOf(id);
+const fotosOf=l=>!l?[]:Array.isArray(l.fotos)?l.fotos.filter(x=>typeof x==='string'):(l.foto?[l.foto]:[]);
+const valsOf=l=>!l?[]:Array.isArray(l.validades)?l.validades.filter(v=>v&&v.data):(l.validade?[{data:l.validade,produto:l.produto||''}]:[]);
+const valTxt=v=>{const n=daysTo(v.data);return (v.produto?v.produto+': ':'')+fmtYmd(v.data)+(n!==null&&n<0?' (VENCIDO)':n!==null&&n<=7?' (vence em '+n+' dia'+(n===1?'':'s')+')':'')};
+const descTxt=l=>l&&l.descong?fmtYmd(l.descong):'';
+const faxTxt=l=>l&&l.faxina?fmtYmd(l.faxina):'';
+function agoDay(ymd){const n=daysTo(ymd);if(n===null)return '';return n===0?'hoje':n===-1?'ontem':n<0?'há '+(-n)+' dias':'em '+n+' dias'}
+function vencendo(id){return valsOf(data[id]&&data[id].last).some(v=>{const n=daysTo(v.data);return n!==null&&n<=7})}
+
+function render(){
+  const c={ok:0,ressalva:0,reprovado:0,manutencao:0};ROOMS.forEach(([id])=>c[stOf(id)]++);
+  $('#c-mt').textContent=c.manutencao;$('#c-ok').textContent=c.ok;$('#c-am').textContent=c.ressalva;$('#c-rd').textContent=c.reprovado;
+  $('#grid').innerHTML=ROOMS.filter(([id])=>filter==='todos'||stOf(id)===filter).map(([id,t])=>{
+    const d=data[id]||{},s=stOf(id);
+    const ft=s==='manutencao'?'🔧 '+ago(d.manut.ts):s==='ok'?(d.last?'OK':'—'):ago(d.since);
+    return `<button class="cab ${s}" data-id="${esc(id)}" aria-label="Quarto ${esc(id)}, ${LBL[s]}"><span class="top"><span class="num">${esc(id)}</span><span class="tp">${t}</span></span><span class="ft">${esc(ft)}</span>${vencendo(id)?'<span class="warn" title="Validade próxima">!</span>':''}</button>`}).join('')||'<p class="empty">Nenhum quarto neste status.</p>';
+}
+
+function setPill(state,txt){const p=$('#pill');p.className='pill '+state;p.lastElementChild.textContent=txt}
+
+function openRoom(id){cur=id;mode='view';drawSheet();$('#ov').classList.add('open');document.body.style.overflow='hidden'}
+function close(){$('#ov').classList.remove('open');document.body.style.overflow='';cur=null;mode=null}
+
+function drawSheet(){
+  const id=cur,d=data[id]||{},s=stOf(id),l=d.last;
+  if(mode==='form')return drawForm();if(mode==='manut')return drawManutForm();if(mode==='pisc')return drawPiscForm();
+  const m=d.manut,pi=d.piscina,ger=isGer();
+  const rep=l&&l.repos?PROD.filter(([k])=>+l.repos[k]>0).map(([k,n])=>l.repos[k]+'× '+n).join(', '):'';
+  const vs=valsOf(l),fotos=fotosOf(l).map(safeImg).filter(Boolean);
+  const hist=(d.hist||[]).map(h=>`<li><i class="${esc(h.tipo==="manutencao"||h.tipo==="manut-fim"?"manutencao":h.status)}"></i><span><b>${esc(fmtTs(h.ts))}</b> · ${esc(h.tipo==='liberado'?'Liberado (verde)':h.tipo==='manutencao'?'Manutenção aberta':h.tipo==='manut-fim'?'Manutenção concluída':LBL[h.status]||'')}${h.por?' · '+esc(h.por):''}${h.tipo==='liberado'&&h.arrumadeira?' · arrumadeira: '+esc(h.arrumadeira):''}${h.obs?' — '+esc(h.obs):''}</span></li>`).join('');
+  $('#sheet').innerHTML=`
+  <div class="sh"><h2 id="sh-t">Quarto ${esc(id)} <small style="font-size:14px;color:var(--mut)">${TYPE[id]}</small></h2><span class="badge ${s}">${LBL[s]}</span><button class="x" data-act="close" aria-label="Fechar">×</button></div>
+  ${m&&m.ativo?`<div class="mtbanner"><b>🔧 Em manutenção desde ${esc(fmtTs(m.ts))}</b><span>${esc(m.desc||'')}</span><small>Registrado por ${esc(m.por||'--')}</small>${gal(m.fotos,'Foto da manutenção')}<div id="mtbox"><button class="btn b-mt" data-act="mtfim">✓ Concluir manutenção</button></div></div>`:''}
+  <div class="tiles"><div class="tile"><small>Última faxina</small><b>${d.faxina?esc(fmtYmd(d.faxina)):'Sem registro'}</b>${d.faxina?`<small>${esc(agoDay(d.faxina))}</small>`:''}</div><div class="tile"><small>Último descongelamento do frigobar</small><b>${d.descong?esc(fmtYmd(d.descong)):'Sem registro'}</b>${d.descong?`<small>${esc(agoDay(d.descong))}</small>`:''}</div></div>
+  ${PISC.includes(id)?`<div class="pool"><b>🏊 Piscina</b>${pi?`<span>${esc(pi.info||'—')}</span><small>Atualizado em ${esc(fmtTs(pi.ts))} por ${esc(pi.por||'--')}</small>${gal(pi.fotos,'Foto da piscina')}`:'<span class="empty">Nenhuma informação registrada ainda.</span>'}<button class="btn b-pool" data-act="pisc">Registrar piscina (informações e fotos)</button></div>`:''}
+  ${!(m&&m.ativo)?'<button class="btn b-mt" data-act="manut" style="margin:0 0 10px">🔧 Colocar quarto em manutenção</button>':''}
+  <div class="info">
+    ${d.lib?`<div class="row"><b>Última liberação:</b><span>${esc(fmtTs(d.lib.ts))} · ${esc(d.lib.por||'')} · arrumadeira: ${esc(d.lib.arrumadeira||'--')}${d.lib.obs?' — '+esc(d.lib.obs):''}</span></div>`:''}
+    <div class="row"><b>Última vistoria:</b><span>${l?esc(fmtTs(l.ts))+' ('+esc(ago(l.ts))+' atrás)':'Nenhuma vistoria recente'}</span></div>
+    <div class="row"><b>Vistoriadora / Arrumadeira:</b><span>${esc((l&&l.vistoriadora)||'--')} / ${esc((l&&l.arrumadeira)||'--')}</span></div>
+    <div class="row"><b>Status da limpeza:</b><span>${l?esc(LBL[l.status]||''):'Sem registro'}</span></div>
+    <div class="row"><b>Validade produtos:</b><span>${vs.length?vs.map(v=>esc(valTxt(v))).join('<br>'):'Sem data informada'}</span></div>
+    <div class="row"><b>Última reposição:</b><span>${esc(rep||'Nenhuma reposição')}</span></div>
+    <div class="row"><b>Observações / avarias:</b><span>${esc((l&&l.obs)||'Nenhum registro encontrado.')}</span></div>
+    <div class="row ph"><b>Fotos:</b><span>${fotos.length?fotos.length+' foto'+(fotos.length===1?'':'s'):'Sem foto'}</span></div>
+    ${fotos.length?`<div class="phg">${fotos.map((f,i)=>`<img ${imgAttr(f)} alt="Foto ${i+1} da vistoria do quarto ${esc(id)}">`).join('')}</div>`:''}
+  </div>
+  ${rawOf(id)!=='ok'?`<div id="libbox"><button class="btn b-ok" data-act="liberar">✓ Concluir / Liberar quarto (voltar a verde)</button></div>`:''}
+  <button class="btn b-new" data-act="form">Registrar nova vistoria neste quarto</button>
+  <p class="err" id="err"></p>
+  <h3>Histórico</h3>${hist?`<ul class="hist">${hist}</ul>`:'<p class="empty">Ainda sem histórico.</p>'}`;
+}
+
+function safeImg(u){if(typeof u!=='string')return '';return (u.startsWith('fs:')||u.startsWith('https://')||u.startsWith('data:image/'))?u:''}
+const imgAttr=u=>u.startsWith('fs:')?'src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-fs="'+esc(u)+'"':'src="'+esc(u)+'"';
+
+function valRow(v){return `<div class="vrow"><div><label>Validade</label><input type="date" class="v-d" value="${esc(v&&v.data||'')}" aria-label="Data de validade"></div><div><label>Qual produto?</label><input class="v-p" placeholder="Ex.: Coca-Cola" value="${esc(v&&v.produto||'')}" aria-label="Produto"></div><button type="button" class="vx" data-act="delval" aria-label="Remover esta validade">×</button></div>`}
+function addVal(v){$('#vals').insertAdjacentHTML('beforeend',valRow(v))}
+function readVals(){return [...document.querySelectorAll('#vals .vrow')].map(r=>({data:r.querySelector('.v-d').value||'',produto:r.querySelector('.v-p').value.trim()})).filter(v=>v.data||v.produto)}
+function drawForm(){
+  const id=cur;setPick(null);
+  $('#sheet').innerHTML=`
+  <form id="f" novalidate>
+  <div class="sh"><h2 id="sh-t">Vistoria quarto ${esc(id)}</h2><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></div>
+  <label for="vi">Vistoriadora</label><input id="vi" readonly value="${esc(me.nome)}">
+  <label for="ar">Arrumadeira responsável</label><input id="ar" placeholder="Nome da arrumadeira">
+  <label>Status da limpeza</label>
+  <div class="seg" role="radiogroup">
+    <input type="radio" name="st" id="s1" value="ok" checked><label for="s1" class="s-ok">Aprovado<small>permanece verde</small></label>
+    <input type="radio" name="st" id="s2" value="ressalva"><label for="s2" class="s-am">Ressalva<small>correção pontual</small></label>
+    <input type="radio" name="st" id="s3" value="reprovado"><label for="s3" class="s-rd">Reprovado<small>refazer o quarto</small></label>
+  </div>
+  <h3>Validade dos produtos existentes no frigobar</h3>
+  <div id="vals"></div>
+  <button type="button" class="addv" data-act="addval">+ Adicionar outra validade</button>
+  <h3>Faxina e descongelamento</h3>
+  <label class="chk"><input type="checkbox" id="fx"> Faxina realizada</label>
+  <div id="fx-w" hidden><label for="fx-d">Data da faxina</label><input type="date" id="fx-d"></div>
+  <label class="chk"><input type="checkbox" id="dc"> Frigobar descongelado</label>
+  <div id="dc-w" hidden><label for="dc-d">Data do descongelamento</label><input type="date" id="dc-d"></div>
+  <h3>Reposição de produtos consumidos</h3>
+  ${PROD.map(([k,n])=>`<div class="rep"><span>${n}</span><div class="step"><button type="button" data-step="-1" data-k="${k}" aria-label="Menos ${n}">−</button><input type="number" inputmode="numeric" min="0" id="q-${k}" value="0" aria-label="${n}"><button type="button" data-step="1" data-k="${k}" aria-label="Mais ${n}">+</button></div></div>`).join('')}
+  <label for="ob">Avarias / observações</label><textarea id="ob" placeholder="Ex.: vidro trincado, lâmpada queimada…"></textarea>
+  <label>Fotos da avaria / registro <small style="font-weight:600;color:var(--mut)">(até ${MAXF})</small></label>
+  <div class="phb"><label class="pbtn" for="fo-c">📷 Tirar foto agora</label><label class="pbtn" for="fo-g">🖼️ Anexar da galeria</label></div>
+  <input type="file" id="fo-c" class="fhid" accept="image/*" capture="environment"><input type="file" id="fo-g" class="fhid" accept="image/*" multiple>
+  <div id="fo-p" class="fog"></div>
+  <p class="err" id="err"></p>
+  <button class="btn b-save" id="save" type="submit">Salvar registro</button>
+  <button class="btn" type="button" data-act="view" style="background:var(--field);color:var(--ink)">Voltar</button>
+  </form>`;
+  addVal();$('#dc-d').value=todayStr();$('#fx-d').value=todayStr();
+}
+
+function drawPicks(){const p=$('#fo-p');if(!p)return;p.innerHTML=picked.map((x,i)=>`<div class="fi"><img src="${x.u}" alt="Foto ${i+1}"><button type="button" data-act="nofoto" data-i="${i}" aria-label="Remover foto ${i+1}">×</button></div>`).join('')}
+function setPick(f){if(f===null){picked.forEach(x=>URL.revokeObjectURL(x.u));picked=[]}else if(picked.length<MAXF)picked.push({f,u:URL.createObjectURL(f)});drawPicks()}
+function unpick(i){const x=picked.splice(i,1)[0];if(x)URL.revokeObjectURL(x.u);drawPicks()}
+function shrink(file,max,q){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res({blob:b,url:c.toDataURL('image/jpeg',q)}):rej(new Error('img')),'image/jpeg',q)};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'))};im.src=u})}
+
+async function save(e){
+  e.preventDefault();const err=$('#err'),btn=$('#save');err.textContent='';
+  if(!db||!connected){err.textContent='Sem conexão com a base da equipe. Verifique a internet e tente de novo.';return}
+  const vi=$('#vi').value.trim();if(!vi){err.textContent='Informe o nome da vistoriadora.';$('#vi').focus();return}
+    const status=document.querySelector('input[name=st]:checked').value;
+  const repos={};PROD.forEach(([k])=>repos[k]=Math.max(0,parseInt($('#q-'+k).value,10)||0));
+  const vals=readVals();if(vals.some(v=>!v.data)){err.textContent='Preencha a data de cada validade (ou apague a linha vazia).';return}
+  vals.sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0);
+  const descong=$('#dc').checked?($('#dc-d').value||todayStr()):'';
+  const faxina=$('#fx').checked?($('#fx-d').value||todayStr()):'';
+  const rec={ts:Date.now(),vistoriadora:vi,arrumadeira:$('#ar').value.trim(),status,faxina,validades:vals,validade:vals[0]?vals[0].data:'',produto:vals[0]?vals[0].produto:'',descong,repos,obs:$('#ob').value.trim(),fotos:[],foto:''};
+  btn.disabled=true;btn.textContent='Salvando…';
+  try{
+    for(let i=0;i<picked.length;i++){const f=picked[i].f;btn.textContent='Enviando foto '+(i+1)+' de '+picked.length+'…';
+      let u='';if(assets){try{const s=await shrink(f,1280,.7);const a=await assets.upload(s.blob);u=a.url||('/_blob/'+a.id)}catch(x){}}
+      if(!u){const s=await shrink(f,picked.length>2?420:640,.5);u=s.url}
+      rec.fotos.push(u)}
+    rec.foto=rec.fotos[0]||'';btn.textContent='Salvando…';
+    const id=cur,prev=data[id]||{},ps=prev.status||'ok';
+    const doc={...prev,id,status,since:(status!==ps||!prev.since)?rec.ts:prev.since,last:rec,descong:[descong,prev.descong||''].sort().pop(),faxina:[faxina,prev.faxina||''].sort().pop(),
+      hist:[{ts:rec.ts,tipo:'vistoria',status,por:vi,obs:rec.obs.slice(0,120)},...(prev.hist||[])].slice(0,10)};
+    await db.doc('quartos/'+id).set(doc);
+    const cl=u=>u.startsWith('data:')?'sim':u;
+    await logIt({...rec,quarto:id,tipo:'vistoria',fotos:rec.fotos.map(cl),foto:rec.foto?cl(rec.foto):''});
+    data[id]=doc;mode='view';drawSheet();render();
+  }catch(x){err.textContent='Não foi possível salvar. Tente de novo.';btn.disabled=false;btn.textContent='Salvar registro'}
+}
+
+async function uploadPicked(btn){const out=[];
+  for(let i=0;i<picked.length;i++){const f=picked[i].f;btn.textContent='Enviando foto '+(i+1)+' de '+picked.length+'…';
+    let u='';if(assets){try{const s=await shrink(f,1280,.7);const a=await assets.upload(s.blob);u=a.url||('/_blob/'+a.id)}catch(x){}}
+    if(!u){const s=await shrink(f,picked.length>2?420:640,.5);u=s.url}
+    out.push(u)}
+  return out}
+const clU=u=>typeof u==='string'&&u.startsWith('data:')?'sim':u;
+const fotoPicker=()=>`<label>Fotos <small style="font-weight:600;color:var(--mut)">(até ${MAXF})</small></label>
+  <div class="phb"><label class="pbtn" for="fo-c">📷 Tirar foto agora</label><label class="pbtn" for="fo-g">🖼️ Anexar da galeria</label></div>
+  <input type="file" id="fo-c" class="fhid" accept="image/*" capture="environment"><input type="file" id="fo-g" class="fhid" accept="image/*" multiple>
+  <div id="fo-p" class="fog"></div>`;
+const gal=(fs,alt)=>{fs=(fs||[]).map(safeImg).filter(Boolean);return fs.length?`<div class="phg">${fs.map((f,i)=>`<img ${imgAttr(f)} alt="${esc(alt)} ${i+1}">`).join('')}</div>`:''};
+function drawManutForm(){
+  const id=cur;setPick(null);
+  $('#sheet').innerHTML=`<form id="fm" novalidate>
+  <div class="sh"><h2 id="sh-t">Manutenção quarto ${esc(id)}</h2><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></div>
+  <p class="empty">O quarto fica azul no painel até alguém tocar em "Concluir manutenção".</p>
+  <label for="mt-d">Serviço que precisa ser realizado</label><textarea id="mt-d" placeholder="Ex.: trocar resistência do chuveiro, vazamento na pia…"></textarea>
+  ${fotoPicker()}
+  <p class="err" id="err"></p>
+  <button class="btn b-mt" id="mt-s" type="submit">Colocar em manutenção</button>
+  <button class="btn" type="button" data-act="view" style="background:var(--field);color:var(--ink)">Voltar</button></form>`;
+  $('#mt-d').focus();
+}
+function drawPiscForm(){
+  const id=cur,p=(data[id]||{}).piscina||{};setPick(null);
+  $('#sheet').innerHTML=`<form id="fp" novalidate>
+  <div class="sh"><h2 id="sh-t">Piscina do quarto ${esc(id)}</h2><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></div>
+  <label for="ps-i">Informações da piscina</label><textarea id="ps-i" placeholder="Ex.: água tratada hoje, cloro ok, filtro limpo…">${esc(p.info||'')}</textarea>
+  ${fotoPicker()}
+  ${(p.fotos||[]).length?`<label class="chk"><input type="checkbox" id="ps-k" checked> Manter as ${p.fotos.length} fotos atuais junto com as novas</label>`:''}
+  <p class="err" id="err"></p>
+  <button class="btn b-save" id="ps-s" type="submit">Salvar piscina</button>
+  <button class="btn" type="button" data-act="view" style="background:var(--field);color:var(--ink)">Voltar</button></form>`;
+}
+async function saveManut(e){e.preventDefault();const err=$('#err'),btn=$('#mt-s');err.textContent='';
+  if(!me.id)return;if(!db||!connected){err.textContent='Sem conexão com a base da equipe.';return}
+  const desc=$('#mt-d').value.trim();if(!desc){err.textContent='Descreva o serviço que precisa ser feito.';$('#mt-d').focus();return}
+  btn.disabled=true;
+  try{const fotos=await uploadPicked(btn);btn.textContent='Salvando…';
+    const id=cur,prev=data[id]||{},ts=Date.now();
+    const manut={ativo:true,desc,fotos,ts,por:me.nome};
+    const doc={...prev,id,manut,hist:[{ts,tipo:'manutencao',status:'manutencao',por:me.nome,obs:desc.slice(0,120)},...(prev.hist||[])].slice(0,10)};
+    await db.doc('quartos/'+id).set(doc);
+    await logIt({ts,quarto:id,tipo:'manutencao',status:'manutencao',vistoriadora:me.nome,obs:desc,fotos:fotos.map(clU),foto:fotos[0]?clU(fotos[0]):''});
+    data[id]=doc;mode='view';drawSheet();render();
+  }catch(x){err.textContent='Não foi possível salvar. Tente de novo.';btn.disabled=false;btn.textContent='Colocar em manutenção'}}
+function fimManutForm(){$('#mtbox').innerHTML=`<div class="libf mtf"><label for="mf-o">O que foi feito? (opcional)</label><input id="mf-o" placeholder="Ex.: chuveiro trocado"><button class="btn b-mt" data-act="mtfimok">Confirmar fim da manutenção</button></div>`;$('#mf-o').focus()}
+async function fimManut(){const err=$('#err');if(!me.id)return;if(!db||!connected){err.textContent='Sem conexão com a base da equipe.';return}
+  const id=cur,prev=data[id]||{},m=prev.manut;if(!m)return;const ts=Date.now(),obs=$('#mf-o').value.trim();
+  const doc={...prev,id,manut:{...m,ativo:false,fim:ts,fimPor:me.nome,fimObs:obs},hist:[{ts,tipo:'manut-fim',status:prev.status||'ok',por:me.nome,obs:obs.slice(0,120)},...(prev.hist||[])].slice(0,10)};
+  try{await db.doc('quartos/'+id).set(doc);await logIt({ts,quarto:id,tipo:'manut-fim',status:prev.status||'ok',vistoriadora:me.nome,obs:obs||('Concluída: '+m.desc)});data[id]=doc;drawSheet();render()}catch(x){err.textContent='Não foi possível concluir. Tente de novo.'}}
+async function savePisc(e){e.preventDefault();const err=$('#err'),btn=$('#ps-s');err.textContent='';
+  if(!me.id)return;if(!db||!connected){err.textContent='Sem conexão com a base da equipe.';return}
+  const info=$('#ps-i').value.trim();if(!info&&!picked.length){err.textContent='Escreva uma informação ou adicione uma foto.';return}
+  btn.disabled=true;
+  try{const novas=await uploadPicked(btn);btn.textContent='Salvando…';
+    const id=cur,prev=data[id]||{},ts=Date.now(),old=(prev.piscina&&prev.piscina.fotos)||[];
+    const fotos=[...novas,...($('#ps-k')&&$('#ps-k').checked?old:[])].slice(0,12);
+    const doc={...prev,id,piscina:{info,fotos,ts,por:me.nome}};
+    await db.doc('quartos/'+id).set(doc);
+    await logIt({ts,quarto:id,tipo:'piscina',status:prev.status||'ok',vistoriadora:me.nome,obs:info,fotos:novas.map(clU),foto:novas[0]?clU(novas[0]):''});
+    data[id]=doc;mode='view';drawSheet();
+  }catch(x){err.textContent='Não foi possível salvar. Tente de novo.';btn.disabled=false;btn.textContent='Salvar piscina'}}
+
+async function logIt(r){try{await db.doc('vistorias/'+r.ts+'-'+r.quarto).set(r)}catch(x){}}
+
+async function exportar(){
+  const msg=$('#exp-msg'),btn=$('#exp');
+  if(!db||!connected){msg.textContent='Sem conexão com a base da equipe. Tente de novo em instantes.';return}
+  btn.disabled=true;msg.textContent='Preparando planilha…';
+  try{
+    const dl=fbDownloads;
+    if(!dl){msg.textContent='Este aparelho não permite baixar arquivos aqui. Abra o painel num navegador ou computador.';return}
+    const snap=await db.collection('vistorias').get();
+    const rows=snap.docs.map(d=>d.data()).filter(r=>r&&r.ts).sort((a,b)=>a.ts-b.ts);
+    if(!rows.length){msg.textContent='Ainda não há vistorias registradas para exportar.';return}
+    const q=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return /[;"\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+    const head=['Data','Hora','Quarto','Tipo do quarto','Registro','Vistoriadora / liberado por','Arrumadeira (na liberação: quem corrigiu)','Status','Status anterior','Validades (produto: data)','Validade mais próxima','Faxina','Descongelamento do frigobar',...PROD.map(p=>p[1]),'Avarias / observações','Fotos'];
+    const lines=rows.map(r=>{const d=new Date(r.ts),rp=r.repos||{};return [pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear(),pad(d.getHours())+':'+pad(d.getMinutes()),r.quarto,TYPE[r.quarto]||'',({liberado:'Liberação (voltou a verde)',manutencao:'Manutenção aberta','manut-fim':'Manutenção concluída',piscina:'Piscina atualizada'})[r.tipo]||'Vistoria',r.vistoriadora||'',r.arrumadeira||'',r.tipo==='liberado'?'Liberado':(LBL[r.status]||''),r.tipo==='liberado'?(LBL[r.anterior]||''):'',valsOf(r).map(v=>(v.produto?v.produto+': ':'')+fmtYmd(v.data)).join(' | '),fmtYmd(r.validade||''),faxTxt(r),descTxt(r),...PROD.map(([k])=>r.tipo==='liberado'?'':(+rp[k]||0)),r.obs||'',fotosOf(r).length||(r.foto?1:0)].map(q).join(';')});
+    const csv='\ufeff'+[head.map(q).join(';'),...lines].join('\r\n');
+    await dl.save({filename:'vistorias-'+todayStr()+'.csv',data:csv});
+    msg.textContent='Planilha salva com '+rows.length+' registro'+(rows.length===1?'':'s')+'.';
+  }catch(x){msg.textContent=x&&x.code==='declined'?'Download cancelado.':'Não foi possível gerar a planilha. Tente de novo.'}
+  finally{btn.disabled=false}
+}
+
+function loadJsPDF(){return window.jspdf?Promise.resolve():new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
+async function imgData(u){u=safeImg(u);if(!u)return null;u=await fotoSrc(u);if(!u)return null;return new Promise(res=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1000/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,im.width*k|0);c.height=Math.max(1,im.height*k|0);c.getContext('2d').drawImage(im,0,0,c.width,c.height);try{res({d:c.toDataURL('image/jpeg',.78),w:c.width,h:c.height})}catch(e){res(null)}};im.onerror=()=>res(null);im.src=u})}
+async function gerarPDF(){
+  const msg=$('#pdf-msg'),btn=$('#pdf');
+  const ids=ROOMS.map(r=>r[0]).filter(id=>rawOf(id)!=='ok').sort((a,b)=>(rawOf(a)==='reprovado'?0:1)-(rawOf(b)==='reprovado'?0:1));const mts=ROOMS.map(r=>r[0]).filter(emManut);
+  btn.disabled=true;msg.textContent='Gerando PDF…';
+  try{
+    if(!db||!connected){msg.textContent='Sem conexão com a base da equipe.';return}
+    const t0=new Date();t0.setHours(0,0,0,0);
+    let libs=[];try{const sn=await db.collection('vistorias').get();libs=sn.docs.map(d=>d.data()).filter(r=>r&&r.tipo==='liberado'&&r.ts>=t0.getTime()).sort((a,b)=>b.ts-a.ts)}catch(e){}
+    if(!ids.length&&!libs.length&&!mts.length){msg.textContent='Nada para enviar: nenhum quarto pendente e nenhuma liberação hoje.';return}
+    const dl=fbDownloads;
+    if(!dl){msg.textContent='Este aparelho não permite salvar arquivos aqui. Abra o painel num navegador.';return}
+    await loadJsPDF();
+    const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),M=14,W=182,BOT=284;let y=M;
+    const now=new Date(),dt=pad(now.getDate())+'/'+pad(now.getMonth()+1)+'/'+now.getFullYear()+' às '+pad(now.getHours())+':'+pad(now.getMinutes());
+    const nR=ids.filter(i=>rawOf(i)==='reprovado').length,nA=ids.length-nR;
+    doc.setFillColor(11,22,34);doc.rect(0,0,210,30,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text('Italo Hotel & Motel - Relatório de vistorias',M,13);
+    doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Gerado em '+dt+(me.nome?' por '+me.nome:'')+'   |   Reprovados: '+nR+'   Ressalva: '+nA+'   Manutenção: '+mts.length+'   Liberados hoje: '+libs.length,M,22);y=40;
+    const need=h=>{if(y+h>BOT){doc.addPage();y=M}};
+    const section=t=>{need(14);doc.setTextColor(11,22,34);doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text(t,M,y+5);doc.setDrawColor(201,162,74);doc.setLineWidth(.8);doc.line(M,y+8,M+W,y+8);doc.setLineWidth(.2);y+=14};
+    const block=async(title,tag,col,txt,rows,fotos)=>{
+      fotos=(fotos||[]).filter(Boolean);const imgs=(await Promise.all(fotos.map(imgData))).filter(Boolean);
+      need(16+rows.length*6);
+      doc.setFillColor(...col);doc.roundedRect(M,y,W,10,2,2,'F');doc.setTextColor(...txt);doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text(title,M+4,y+7);doc.text(tag,M+W-4,y+7,{align:'right'});y+=15;
+      doc.setTextColor(20,27,40);doc.setFontSize(10.5);
+      for(const [k,v] of rows){if(k.startsWith('#')){need(8);doc.setFont('helvetica','bold');doc.setTextColor(90,104,118);doc.text(k.slice(1).toUpperCase(),M+2,y+1);doc.setTextColor(20,27,40);y+=6;continue}
+        const lines=doc.splitTextToSize(String(v),W-52);need(lines.length*5+1.5);doc.setFont('helvetica','bold');doc.text(k+':',M+2,y);doc.setFont('helvetica','normal');doc.text(lines,M+52,y);y+=lines.length*5+1.5}
+      if(imgs.length){const CW=(W-6)/2,MH=80;for(let i=0;i<imgs.length;i+=2){const pair=imgs.slice(i,i+2).map(im=>{let w=CW,h=w*im.h/im.w;if(h>MH){h=MH;w=h*im.w/im.h}return {im,w,h}});const rh=Math.max(...pair.map(p=>p.h));need(rh+4);pair.forEach((p,j)=>doc.addImage(p.im.d,'JPEG',M+2+j*(CW+4),y,p.w,p.h));y+=rh+4}}
+      else{doc.setFont('helvetica','bold');doc.text('Foto:',M+2,y);doc.setFont('helvetica','normal');doc.text(fotos.some(f=>f!=='sim')?'não foi possível carregar':'sem foto',M+52,y);y+=6}
+      doc.setDrawColor(210,215,222);doc.line(M,y,M+W,y);y+=7;
+    };
+    const vrows=l=>{const rep=l.repos?PROD.filter(([k])=>+l.repos[k]>0).map(([k,n])=>l.repos[k]+'x '+n).join(', '):'';
+      return [['Vistoria registrada em',l.ts?fmtTs(l.ts):''],['Vistoriadora',l.vistoriadora||''],['Arrumadeira',l.arrumadeira||''],['Validades',valsOf(l).length?valsOf(l).map(valTxt).join('\n'):'Não informada'],['Faxina',faxTxt(l)||'Não registrada'],['Descongelamento',descTxt(l)||'Não registrado'],['Reposição',rep||'Nenhuma'],['Avarias / observações',l.obs||'Nenhuma']]};
+    if(ids.length){section('Quartos pendentes ('+ids.length+')');
+      for(const id of ids){const d=data[id]||{},l=d.last||{},red=rawOf(id)==='reprovado';
+        await block('Quarto '+id+'  ('+(TYPE[id]||'')+')',red?'Reprovado':'Ressalva',red?[210,59,59]:[232,180,22],red?[255,255,255]:[43,33,0],
+          [['Status',red?'REPROVADO - refazer o quarto':'RESSALVA - correção pontual'],['Pendente desde',d.since?fmtTs(d.since):''],...vrows(l)],fotosOf(l))}}
+    if(mts.length){section('Em manutenção ('+mts.length+')');
+      for(const id of mts){const m=data[id].manut;
+        await block('Quarto '+id+'  ('+(TYPE[id]||'')+')','Manutenção',[37,99,235],[255,255,255],[['Em manutenção desde',fmtTs(m.ts)],['Registrado por',m.por||''],['Serviço',m.desc||'']],m.fotos)}}
+    if(libs.length){section('Liberados hoje ('+libs.length+')');
+      for(const r of libs){const o=r.orig||{};
+        await block('Quarto '+r.quarto+'  ('+(TYPE[r.quarto]||'')+')','Liberado',[46,154,71],[255,255,255],
+          [['#Liberação'],['Liberado em',fmtTs(r.ts)],['Liberado por',r.vistoriadora||''],['Arrumadeira que corrigiu',r.arrumadeira||'Não informada'],['Observação da liberação',r.obs||'Nenhuma'],
+           ['#Vistoria que gerou a pendência'],['Status anterior',LBL[r.anterior]||'—'],...(o.ts?vrows(o):[['Vistoria','Sem registro']])],fotosOf(o))}}
+    await dl.save({filename:'relatorio-vistorias-'+todayStr()+'.pdf',data:doc.output('blob')});
+    msg.textContent='PDF pronto: '+ids.length+' pendente'+(ids.length===1?'':'s')+' e '+libs.length+' liberado'+(libs.length===1?'':'s')+' hoje. Escolha o WhatsApp no menu ou anexe o arquivo no grupo.';
+  }catch(x){msg.textContent=x&&x.code==='declined'?'Envio cancelado.':'Não foi possível gerar o PDF. Tente de novo.'}
+  finally{btn.disabled=false}
+}
+
+function libForm(){
+  const l=(data[cur]||{}).last||{};
+  $('#libbox').innerHTML=`<div class="libf"><label for="lb-a">Arrumadeira que corrigiu e liberou</label><input id="lb-a" placeholder="Nome da arrumadeira" value="${esc(l.arrumadeira||'')}">
+  <label for="lb-o">Observação (opcional)</label><input id="lb-o" placeholder="Ex.: lâmpada trocada">
+  <button class="btn b-ok" data-act="libok">Confirmar liberação</button></div>`;$('#lb-a').focus();
+}
+async function liberar(){
+  const err=$('#err');if(!db||!connected){err.textContent='Sem conexão com a base da equipe.';return}
+  const arr=$('#lb-a').value.trim(),obs=$('#lb-o').value.trim();
+  if(!arr){err.textContent='Escreva o nome da arrumadeira que liberou o quarto.';$('#lb-a').focus();return}
+  const id=cur,prev=data[id]||{},ts=Date.now(),por=me.nome,ant=prev.status||'ok',o=prev.last||null;
+  const lib={ts,por,arrumadeira:arr,obs,anterior:ant};
+  const doc={...prev,id,status:'ok',since:ts,lib,hist:[{ts,tipo:'liberado',status:'ok',por,arrumadeira:arr,obs:obs.slice(0,120)},...(prev.hist||[])].slice(0,10)};
+  const cl=u=>typeof u==='string'&&u.startsWith('data:')?'sim':u;
+  const orig=o?{...o,foto:o.foto?cl(o.foto):'',fotos:fotosOf(o).map(cl)}:null;
+  try{await db.doc('quartos/'+id).set(doc);await logIt({ts,quarto:id,tipo:'liberado',status:'ok',vistoriadora:por,arrumadeira:arr,obs,anterior:ant,orig});data[id]=doc;drawSheet();render()}catch(x){err.textContent='Não foi possível liberar. Tente de novo.'}
+}
+
+$('#grid').addEventListener('click',e=>{const b=e.target.closest('.cab');if(b)openRoom(b.dataset.id)});
+$('#bar').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;filter=b.dataset.f;document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b));render()});
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov'){close();return}
+  const a=e.target.closest('[data-act]');if(a){const act=a.dataset.act;if(act==='close')close();else if(act==='form'){mode='form';drawSheet();$('#sheet').scrollTop=0}else if(act==='view'){mode='view';drawSheet()}else if(act==='liberar')libForm();else if(act==='manut'&&me.id){mode='manut';drawSheet();$('#sheet').scrollTop=0}else if(act==='pisc'&&me.id){mode='pisc';drawSheet();$('#sheet').scrollTop=0}else if(act==='mtfim')fimManutForm();else if(act==='mtfimok')fimManut();else if(act==='libok')liberar();else if(act==='nofoto')unpick(+a.dataset.i);else if(act==='addval'){addVal();const r=document.querySelectorAll('#vals .vrow');r[r.length-1].querySelector('input').focus()}else if(act==='delval'){const rows=document.querySelectorAll('#vals .vrow');if(rows.length>1)a.closest('.vrow').remove();else{a.closest('.vrow').querySelectorAll('input').forEach(i=>i.value='')}}return}
+  const s=e.target.closest('[data-step]');if(s){const i=$('#q-'+s.dataset.k);i.value=Math.max(0,(parseInt(i.value,10)||0)+ +s.dataset.step)}});
+$('#exp').addEventListener('click',exportar);
+$('#pdf').addEventListener('click',gerarPDF);
+$('#ov').addEventListener('change',e=>{if(e.target.id==='fo-c'||e.target.id==='fo-g'){const fs=[...e.target.files];const room=MAXF-picked.length;fs.slice(0,room).forEach(f=>setPick(f));if(fs.length>room)$('#err').textContent='Máximo de '+MAXF+' fotos por vistoria.';e.target.value=''}
+  else if(e.target.id==='dc'){$('#dc-w').hidden=!e.target.checked}else if(e.target.id==='fx'){$('#fx-w').hidden=!e.target.checked}});
+$('#ov').addEventListener('submit',e=>{if(e.target.id==='f')save(e);else if(e.target.id==='fm')saveManut(e);else if(e.target.id==='fp')savePisc(e)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)close()});
+setInterval(()=>{if(!cur)render()},60000);
+
+// ---- Login: Firebase Auth (nome + PIN por pessoa; gerência) ----
+const DOM='vistorias-italo.app',GER_EMAIL='gerencia@'+DOM,pwdOf=pin=>'italo#'+pin;
+let team={},teamLoaded=false,lista=[],listaLoaded=false,gkey=null,unsubs=[],acessos={};const pinCache={};
+const SESS='vist-sess3',TTL=10*6e4;let lastAct=Date.now(),lastSave=0,draft=null;
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const unhex=h=>new Uint8Array((h.match(/../g)||[]).map(x=>parseInt(x,16)));
+async function derive(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:unhex(salt),iterations:150000,hash:'SHA-256'},k,256))}
+async function setKey(bits){gkey=await crypto.subtle.importKey('raw',bits,'AES-GCM',false,['encrypt','decrypt'])}
+async function enc(pin){if(!gkey)return '';const iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},gkey,new TextEncoder().encode(pin)));const all=new Uint8Array(12+ct.length);all.set(iv);all.set(ct,12);return btoa(String.fromCharCode(...all))}
+async function dec(b64){if(!gkey||!b64)return '';if(pinCache[b64])return pinCache[b64];try{const a=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12)},gkey,a.slice(12));return pinCache[b64]=new TextDecoder().decode(pt)}catch(e){return ''}}
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+const isGer=()=>me.id==='gerente';
+function sess(){try{const o=JSON.parse(ls.get(SESS)||'null');return o&&o.exp>Date.now()?o:null}catch(e){return null}}
+function stopData(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];data={};team={};teamLoaded=false;connected=false;render()}
+function lock(){me={id:'',nome:''};gkey=null;document.body.classList.add('locked');close()}
+function unlock(o){if(document.body.classList.contains('locked'))lastAct=Date.now();me={id:o.id,nome:o.nome};document.body.classList.remove('locked');$('#who-n').textContent='Olá, '+o.nome;$('#team').hidden=!isGer();
+  if(draft&&draft.by===o.id){const d=draft;draft=null;openRoom(d.room);mode='form';drawSheet();
+    for(const k in d.f){const el=$('#'+k);if(el&&!['st','dc','fx','vals'].includes(k))el.value=d.f[k]}
+    $('#dc').checked=!!d.f.dc;$('#dc-w').hidden=!d.f.dc;$('#fx').checked=!!d.f.fx;$('#fx-w').hidden=!d.f.fx;if(d.f.vals&&d.f.vals.length){$('#vals').innerHTML='';d.f.vals.forEach(addVal)}
+    const r=document.querySelector('input[name=st][value="'+d.f.st+'"]');if(r)r.checked=true;
+    $('#err').textContent='Rascunho recuperado. Se havia foto, escolha de novo.'}}
+function touch(){lastAct=Date.now();if(me.id&&lastAct-lastSave>15000){lastSave=lastAct;const o=sess();if(o){o.exp=lastAct+TTL;ls.set(SESS,JSON.stringify(o))}}}
+['pointerdown','keydown','scroll','touchstart','input','wheel'].forEach(ev=>addEventListener(ev,touch,{passive:true,capture:true}));
+function grabDraft(){if(!(cur&&mode==='form'&&$('#f')))return null;const f={};['ar','ob','dc-d','fx-d'].forEach(k=>f[k]=$('#'+k).value);f.dc=$('#dc').checked;f.fx=$('#fx').checked;f.vals=readVals();const c=document.querySelector('input[name=st]:checked');f.st=c?c.value:'ok';PROD.forEach(([k])=>f['q-'+k]=$('#q-'+k).value);return {room:cur,by:me.id,f}}
+async function sair(){ls.set(SESS,'');lock();stopData();try{await firebase.auth().signOut()}catch(e){}showGer(false);drawLogin()}
+async function timeout(){draft=grabDraft();await sair();$('#lg-e').textContent='Sessão encerrada depois de 10 minutos sem uso. Entre de novo.'+(draft?' O que você estava preenchendo volta quando você entrar.':'')}
+setInterval(()=>{if(me.id&&Date.now()-lastAct>=TTL)timeout()},5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me.id&&Date.now()-lastAct>=TTL)timeout()});
+function startData(){
+  const timer=setTimeout(()=>{if(!connected)setPill('off','Sem conexão')},10000);
+  unsubs.push(db.collection('quartos').onSnapshot(snap=>{
+    clearTimeout(timer);connected=true;setPill('on','Painel ativo');
+    const nd={};snap.docs.forEach(d=>{const v=d.data();const k=d.id||(v&&v.id);if(k&&TYPE[k])nd[k]=v});
+    data=nd;render();if(cur&&mode==='view')drawSheet();
+  },()=>{clearTimeout(timer);setPill('off','Sem conexão')}));
+  if(isGer()){
+    unsubs.push(db.collection('equipe').onSnapshot(snap=>{const t={};snap.docs.forEach(d=>{const v=d.data();if(v&&typeof v.nome==='string')t[d.id]=v});team=t;teamLoaded=true;drawTeam()},()=>{}));
+    unsubs.push(db.collection('acesso').onSnapshot(snap=>{const a={};snap.docs.forEach(d=>a[d.id]=d.data());acessos=a;drawTeam()},()=>{}));
+  }
+}
+async function onUser(u){
+  if(!u){if(me.id){lock();stopData()}drawLogin();return}
+  const o=sess();
+  if(!o){try{await firebase.auth().signOut()}catch(e){}return}
+  try{
+    if(u.email===GER_EMAIL){if(gerLogging)return;if(!o.k){await sair();return}if(!gkey)await setKey(unhex(o.k));unlock({id:'gerente',nome:'Gerência'})}
+    else{const a=await db.doc('acesso/'+u.uid).get();if(!a.exists){await sair();$('#lg-e').textContent='Este acesso foi removido pela gerência.';return}
+      const v=a.data();unlock({id:v.id,nome:v.nome});db.doc('acesso/'+u.uid).update({ultimo:Date.now()}).catch(()=>{})}
+    if(!unsubs.length)startData();
+  }catch(e){await sair();$('#lg-e').textContent='Não foi possível entrar. Tente de novo.'}
+}
+function drawLogin(){
+  const sel=$('#lg-n'),keep=sel.value||ls.get('vist-last'),t=[...lista].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+  sel.innerHTML=!listaLoaded?'<option value="">Carregando equipe…</option>':t.length?'<option value="">Selecione seu nome</option>'+t.map(v=>`<option value="${esc(v.id)}">${esc(v.nome)}</option>`).join(''):'<option value="">Nenhuma vistoriadora cadastrada</option>';
+  if(t.some(v=>v.id===keep))sel.value=keep;
+  $('#lg-p').textContent=listaLoaded&&!t.length?'A gerência ainda não cadastrou a equipe.':'Escolha seu nome e digite seu PIN pessoal.';
+}
+const sortedTeam=()=>Object.entries(team).sort((a,b)=>a[1].nome.localeCompare(b[1].nome,'pt-BR'));
+async function drawTeam(){
+  if(!isGer())return;const t=sortedTeam();
+  const pins=await Promise.all(t.map(([,v])=>dec(v.pinEnc)));
+  const cnt={};try{const s=await db.collection('vistorias').get();s.docs.forEach(d=>{const r=d.data();if(r&&r.tipo==='vistoria'&&r.vistoriadora)cnt[r.vistoriadora]=(cnt[r.vistoriadora]||0)+1})}catch(e){}
+  $('#tl').innerHTML=t.length?t.map(([id,v],i)=>{const ul=(acessos[v.uid]||{}).ultimo;return `<li data-id="${esc(id)}"><b>${esc(v.nome)}</b><span class="pin">PIN: <strong>${esc(pins[i]||'—')}</strong></span><span class="la">Último acesso: ${ul?esc(fmtTs(ul)):'nunca'} · ${cnt[v.nome]||0} vistoria${cnt[v.nome]===1?'':'s'}</span><button type="button" data-t="pin">Nova senha</button><button type="button" data-t="del">Remover</button></li>`}).join(''):'<li class="empty">Nenhuma vistoriadora cadastrada ainda.</li>';
+}
+async function salvarLista(){const l=Object.entries(team).map(([id,v])=>({id,nome:v.nome,email:v.email}));await db.doc('publico/equipe').set({lista:l,ts:Date.now()})}
+let secApp=null,gerLogging=false;
+async function criarConta(email,pin){if(!secApp)secApp=firebase.initializeApp(FB,'cadastro');const c=await secApp.auth().createUserWithEmailAndPassword(email,pwdOf(pin));const uid=c.user.uid;await secApp.auth().signOut();return uid}
+function showGer(on){$('#lgf').hidden=on;$('#ggf').hidden=!on;$('#gg-e').textContent='';if(on)$('#gg-u').focus()}
+$('#lg-g').addEventListener('click',()=>showGer(true));
+$('#gg-x').addEventListener('click',()=>showGer(false));
+const authErr=x=>{const c=x&&x.code||'';return c.includes('too-many')?'Muitas tentativas. Espere alguns minutos e tente de novo.':c.includes('network')?'Sem internet. Tente de novo.':c.includes('invalid')||c.includes('wrong-password')||c.includes('user-not-found')?'':'Não foi possível entrar. Tente de novo.'};
+$('#ggf').addEventListener('submit',async e=>{
+  e.preventDefault();const er=$('#gg-e'),b=$('#gg-b');er.textContent='';
+  if(!db){er.textContent='Conectando… tente em alguns segundos.';return}
+  const u=$('#gg-u').value,pw=$('#gg-k').value;
+  if(norm(u)!=='gerencia'){er.textContent='Usuário ou senha incorretos.';return}
+  b.disabled=true;b.textContent='Conferindo…';gerLogging=true;
+  try{
+    ls.set(SESS,JSON.stringify({id:'gerente',exp:Date.now()+TTL}));
+    await firebase.auth().signInWithEmailAndPassword(GER_EMAIL,pw);
+    const c=await db.doc('config/gerencia').get();const salt=c.exists&&c.data().salt;
+    const bits=salt?await derive(pw,salt):null;
+    ls.set(SESS,JSON.stringify({id:'gerente',k:bits?hex(bits):'',exp:Date.now()+TTL}));
+    if(bits)await setKey(bits);$('#gg-k').value='';showGer(false);
+    if(!me.id){unlock({id:'gerente',nome:'Gerência'});if(!unsubs.length)startData()}
+  }catch(x){ls.set(SESS,'');er.textContent=authErr(x)||'Usuário ou senha incorretos.';$('#gg-k').value=''}finally{gerLogging=false;b.disabled=false;b.textContent='Entrar'}
+});
+$('#lgf').addEventListener('submit',async e=>{
+  e.preventDefault();const er=$('#lg-e'),b=$('#lg-b');er.textContent='';
+  const id=$('#lg-n').value,pin=$('#lg-k').value.trim(),v=lista.find(x=>x.id===id);
+  if(!listaLoaded){er.textContent='Conectando à base da equipe… tente em alguns segundos.';return}
+  if(!v){er.textContent='Selecione seu nome.';$('#lg-n').focus();return}
+  if(!pin){er.textContent='Digite seu PIN.';$('#lg-k').focus();return}
+  b.disabled=true;
+  try{ls.set('vist-last',id);ls.set(SESS,JSON.stringify({id,exp:Date.now()+TTL}));
+    await firebase.auth().signInWithEmailAndPassword(v.email,pwdOf(pin));$('#lg-k').value='';
+  }catch(x){ls.set(SESS,'');er.textContent=authErr(x)||'PIN incorreto.';$('#lg-k').value='';$('#lg-k').focus()}finally{b.disabled=false}
+});
+$('#sair').addEventListener('click',sair);
+$('#tf').addEventListener('submit',async e=>{
+  e.preventDefault();const er=$('#tf-e');er.textContent='';
+  const nome=$('#tf-n').value.trim(),pin=$('#tf-k').value.trim();
+  if(!nome){er.textContent='Digite o nome.';return}
+  if(Object.values(team).some(v=>v.nome.toLowerCase()===nome.toLowerCase())){er.textContent='Já existe alguém com esse nome.';return}
+  if(!/^\d{4,8}$/.test(pin)){er.textContent='O PIN tem de 4 a 8 números.';return}
+  const id='v'+Date.now(),email=id+'@'+DOM;er.textContent='Cadastrando…';
+  try{const uid=await criarConta(email,pin);
+    await db.doc('acesso/'+uid).set({id,nome});
+    team[id]={nome,uid,email,pinEnc:await enc(pin),ts:Date.now()};await db.doc('equipe/'+id).set(team[id]);await salvarLista();
+    $('#tf-n').value='';$('#tf-k').value='';er.textContent=nome+' cadastrada.'}
+  catch(x){er.textContent='Não foi possível salvar. Tente de novo.'}
+});
+$('#tl').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-t]');if(!b)return;const li=b.closest('li'),id=li.dataset.id,v=team[id];if(!v)return;const er=$('#tf-e');er.textContent='';
+  if(b.dataset.t==='del'){
+    if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Confirmar remoção';b.style.background='var(--rd)';b.style.color='#fff';return}
+    try{if(v.uid)await db.doc('acesso/'+v.uid).delete();await db.doc('equipe/'+id).delete();delete team[id];await salvarLista()}catch(x){er.textContent='Não foi possível remover.'}
+  }else if(b.dataset.t==='pin'){
+    if(li.querySelector('.pinrow'))return;
+    const row=document.createElement('div');row.className='pinrow';
+    row.innerHTML='<input inputmode="numeric" placeholder="Novo PIN (4 a 8 números)" aria-label="Novo PIN"><button type="button" data-t="savepin">Salvar</button>';li.appendChild(row);row.querySelector('input').focus();
+  }else if(b.dataset.t==='savepin'){
+    const pin=li.querySelector('.pinrow input').value.trim();
+    if(!/^\d{4,8}$/.test(pin)){er.textContent='O PIN tem de 4 a 8 números.';return}
+    try{er.textContent='Salvando…';const email=id+'-'+Date.now().toString(36)+'@'+DOM,uid=await criarConta(email,pin);
+      await db.doc('acesso/'+uid).set({id,nome:v.nome});if(v.uid)await db.doc('acesso/'+v.uid).delete();
+      team[id]={...v,uid,email,pinEnc:await enc(pin),ts:Date.now()};await db.doc('equipe/'+id).set(team[id]);await salvarLista();
+      er.textContent='Nova senha de '+v.nome+' salva.'}catch(x){er.textContent='Não foi possível salvar a senha.'}
+  }
+});
+$('#allgreen').addEventListener('click',async e=>{
+  const b=e.currentTarget,er=$('#tf-e');if(!isGer())return;
+  const ids=ROOMS.map(r=>r[0]).filter(id=>rawOf(id)!=='ok');
+  if(!ids.length){er.textContent='Todas as cabines já estão verdes.';return}
+  if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Confirmar: voltar '+ids.length+' cabine'+(ids.length===1?'':'s')+' para verde';return}
+  b.disabled=true;let n=0;
+  for(const id of ids){const prev=data[id]||{},ts=Date.now();
+    try{await db.doc('quartos/'+id).set({...prev,id,status:'ok',since:ts,hist:[{ts,tipo:'liberado',status:'ok',por:'Gerência',obs:''},...(prev.hist||[])].slice(0,10)});await logIt({ts,quarto:id,tipo:'liberado',status:'ok',vistoriadora:'Gerência',arrumadeira:'',obs:'Liberação geral pela gerência',anterior:prev.status,orig:prev.last?{...prev.last,foto:prev.last.foto&&!prev.last.foto.startsWith('data:')?prev.last.foto:(prev.last.foto?'sim':''),fotos:fotosOf(prev.last).map(u=>u.startsWith('data:')?'sim':u)}:null});n++}catch(x){}}
+  b.disabled=false;b.dataset.ok='';b.textContent='Voltar todas as cabines para verde';er.textContent=n+' cabine'+(n===1?'':'s')+' voltaram para verde.';
+});
+let me={id:'',nome:''};
+lock();drawLogin();
+render();
+
+(async()=>{
+  try{db=await initFirebase()}catch(x){setPill('off','Sem conexão');$('#lg-e').textContent=x&&x.message==='config'?'App ainda não configurado.':'Não foi possível conectar. Verifique a internet e abra o app de novo.';return}
+  assets=fbAssets;setPill('','Conectado');
+  db.doc('publico/equipe').onSnapshot(s=>{if(!s.exists&&s.metadata.fromCache)return;const l=s.exists&&Array.isArray(s.data().lista)?s.data().lista:[];lista=l.filter(v=>v&&typeof v.nome==='string'&&typeof v.email==='string'&&typeof v.id==='string');listaLoaded=true;drawLogin()},()=>{listaLoaded=true;drawLogin()});
+  firebase.auth().onAuthStateChanged(onUser);
+})();
+}
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body>
+</html>
