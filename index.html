@@ -597,10 +597,21 @@ async function drawTeam(){
   if(!isGer())return;const t=sortedTeam();
   const pins=await Promise.all(t.map(([,v])=>dec(v.pinEnc)));
   const cnt={};try{const s=await db.collection('vistorias').get();s.docs.forEach(d=>{const r=d.data();if(r&&r.tipo==='vistoria'&&r.vistoriadora)cnt[r.vistoriadora]=(cnt[r.vistoriadora]||0)+1})}catch(e){}
-  $('#tl').innerHTML=t.length?t.map(([id,v],i)=>{const ul=(acessos[v.uid]||{}).ultimo;return `<li data-id="${esc(id)}"><b>${esc(v.nome)}</b><span class="pin">PIN: <strong>${esc(pins[i]||'—')}</strong></span><span class="la">Último acesso: ${ul?esc(fmtTs(ul)):'nunca'} · ${cnt[v.nome]||0} vistoria${cnt[v.nome]===1?'':'s'}</span><button type="button" data-t="pin">Nova senha</button><button type="button" data-t="del">Remover</button></li>`}).join(''):'<li class="empty">Nenhuma vistoriadora cadastrada ainda.</li>';
+  $('#tl').innerHTML=t.length?t.map(([id,v],i)=>{const ul=(acessos[v.uid]||{}).ultimo;return `<li data-id="${esc(id)}"><b>${esc(v.nome)}</b><span class="pin">PIN: <strong>${pins[i]?esc(pins[i]):'não disponível'}</strong>${pins[i]?'':' <small>(toque em Nova senha para recadastrar)</small>'}</span><span class="la">Último acesso: ${ul?esc(fmtTs(ul)):'nunca'} · ${cnt[v.nome]||0} vistoria${cnt[v.nome]===1?'':'s'}</span><button type="button" data-t="pin">Nova senha</button><button type="button" data-t="del">Remover</button></li>`}).join(''):'<li class="empty">Nenhuma vistoriadora cadastrada ainda.</li>';
 }
 async function salvarLista(){const l=Object.entries(team).map(([id,v])=>({id,nome:v.nome,email:v.email}));await db.doc('publico/equipe').set({lista:l,ts:Date.now()})}
 let secApp=null,gerLogging=false;
+const sha=async b=>hex(await crypto.subtle.digest('SHA-256',b));
+// Chave da gerência para ver os PINs. Se a senha da gerência foi trocada no Firebase, gera uma chave nova (PINs antigos ficam "não disponível").
+async function gerKey(pw){
+  const ref=db.doc('config/gerencia'),c=await ref.get(),cd=c.exists?c.data():{};
+  if(cd.salt){const bits=await derive(pw,cd.salt),chk=await sha(bits);
+    if(cd.check===chk)return bits;
+    if(!cd.check){await setKey(bits);const s=await db.collection('equipe').get();let tem=false,ok=false;
+      for(const d of s.docs){const e=d.data().pinEnc;if(e){tem=true;if(await dec(e)){ok=true;break}}}
+      if(ok||!tem){await ref.set({salt:cd.salt,check:chk});return bits}}}
+  const salt=hex(crypto.getRandomValues(new Uint8Array(16))),bits=await derive(pw,salt);
+  await ref.set({salt,check:await sha(bits),ts:Date.now()});return bits}
 async function criarConta(email,pin){if(!secApp)secApp=firebase.initializeApp(FB,'cadastro');const c=await secApp.auth().createUserWithEmailAndPassword(email,pwdOf(pin));const uid=c.user.uid;await secApp.auth().signOut();return uid}
 function showGer(on){$('#lgf').hidden=on;$('#ggf').hidden=!on;$('#gg-e').textContent='';if(on)$('#gg-u').focus()}
 $('#lg-g').addEventListener('click',()=>showGer(true));
@@ -615,8 +626,7 @@ $('#ggf').addEventListener('submit',async e=>{
   try{
     ls.set(SESS,JSON.stringify({id:'gerente',exp:Date.now()+TTL}));
     await firebase.auth().signInWithEmailAndPassword(GER_EMAIL,pw);
-    const c=await db.doc('config/gerencia').get();const salt=c.exists&&c.data().salt;
-    const bits=salt?await derive(pw,salt):null;
+    const bits=await gerKey(pw);
     ls.set(SESS,JSON.stringify({id:'gerente',k:bits?hex(bits):'',exp:Date.now()+TTL}));
     if(bits)await setKey(bits);$('#gg-k').value='';showGer(false);
     if(!me.id){unlock({id:'gerente',nome:'Gerência'});if(!unsubs.length)startData()}
